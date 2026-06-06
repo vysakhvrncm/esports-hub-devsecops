@@ -1,0 +1,11 @@
+venv
+__pycache__
+*.pyc
+.git
+*.pem
+EOFcat > .dockerignore << 'EOF'
+venv
+__pycache__
+*.pyc
+.git
+*.pem
