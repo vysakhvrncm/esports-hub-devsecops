@@ -270,6 +270,9 @@ def logout():
 @app.route("/tournaments", methods=["GET", "POST"])
 def tournaments():
     if request.method == "POST":
+        if session.get("role") != "admin":
+            return layout("<div class='form-box'><h2 class='error'>Access Denied</h2><p>Only admin users can create tournaments.</p></div>")
+
         try:
             t = Tournament(
                 name=bleach.clean(request.form["name"]),
@@ -285,33 +288,91 @@ def tournaments():
 
     cards = ""
     for t in Tournament.query.all():
+        admin_actions = ""
+        if session.get("role") == "admin":
+            admin_actions = f"""
+            <p>
+                <a href="/edit_tournament/{t.id}">Edit</a> |
+                <a href="/delete_tournament/{t.id}" onclick="return confirm('Delete this tournament?')">Delete</a>
+            </p>
+            """
+
         cards += f"""
         <div class="card">
             <h3>{t.name}</h3>
             <p>Game: {t.game}</p>
             <p>Prize Pool: ₹{t.prize_pool}</p>
+            {admin_actions}
         </div>
         """
 
     if cards == "":
-        cards = "<div class='card'><h3>No tournaments yet</h3><p>Create your first tournament below.</p></div>"
+        cards = "<div class='card'><h3>No tournaments yet</h3><p>No tournaments available.</p></div>"
+
+    create_form = ""
+    if session.get("role") == "admin":
+        create_form = """
+        <div class="form-box">
+            <h2>Create Tournament</h2>
+            <form method="POST">
+                <input name="name" placeholder="Tournament Name" required>
+                <input name="game" placeholder="Game Name" required>
+                <input name="prize_pool" placeholder="Prize Pool" required>
+                <button type="submit">Create Tournament</button>
+            </form>
+        </div>
+        """
+    else:
+        create_form = "<div class='card'><h3>User Access</h3><p>Normal users can view tournaments but cannot create, edit, or delete them.</p></div>"
 
     return layout(f"""
     <section class="hero">
         <h1>Tournament Manager</h1>
-        <p>Create and manage tournaments stored in Amazon RDS MySQL.</p>
+        <p>Create, edit, delete and view tournaments stored in Amazon RDS MySQL.</p>
     </section>
-    <div class="form-box">
-        <h2>Create Tournament</h2>
-        <form method="POST">
-            <input name="name" placeholder="Tournament Name" required>
-            <input name="game" placeholder="Game Name" required>
-            <input name="prize_pool" placeholder="Prize Pool" required>
-            <button type="submit">Create Tournament</button>
-        </form>
-    </div>
+    {create_form}
     <section class="cards">{cards}</section>
     """)
+
+@app.route("/edit_tournament/<int:id>", methods=["GET", "POST"])
+def edit_tournament(id):
+    if session.get("role") != "admin":
+        return layout("<div class='form-box'><h2 class='error'>Access Denied</h2><p>Only admin users can edit tournaments.</p></div>")
+
+    t = Tournament.query.get_or_404(id)
+
+    if request.method == "POST":
+        t.name = bleach.clean(request.form["name"])
+        t.game = bleach.clean(request.form["game"])
+        t.prize_pool = float(request.form["prize_pool"])
+        db.session.commit()
+        return redirect("/tournaments")
+
+    return layout(f"""
+    <section class="hero">
+        <h1>Edit Tournament</h1>
+        <p>Update tournament details.</p>
+    </section>
+    <div class="form-box">
+        <form method="POST">
+            <input name="name" value="{t.name}" required>
+            <input name="game" value="{t.game}" required>
+            <input name="prize_pool" value="{t.prize_pool}" required>
+            <button type="submit">Update Tournament</button>
+        </form>
+    </div>
+    """)
+
+
+@app.route("/delete_tournament/<int:id>")
+def delete_tournament(id):
+    if session.get("role") != "admin":
+        return layout("<div class='form-box'><h2 class='error'>Access Denied</h2><p>Only admin users can delete tournaments.</p></div>")
+
+    t = Tournament.query.get_or_404(id)
+    db.session.delete(t)
+    db.session.commit()
+    return redirect("/tournaments")
 
 @app.route("/teams", methods=["GET", "POST"])
 def teams():
